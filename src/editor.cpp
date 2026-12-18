@@ -155,7 +155,8 @@ void Editor::setSelection(size_t anchor, size_t head) { setSelections({Selection
 void Editor::addSelection(Selection s) {
     auto v = sels_;
     v.push_back(s);
-    setSelections(std::move(v), v.size() - 1);
+    const size_t last = v.size() - 1;   // before the call: argument evaluation order is unspecified
+    setSelections(std::move(v), last);
 }
 
 void Editor::collapseToPrimary() { setSelections({primary()}); }
@@ -233,7 +234,9 @@ void Editor::addCursorsOnLines(int delta) {
         v.push_back(Selection(o));
     }
     // the farthest new caret becomes primary, so repeating the command keeps extending
-    setSelections(std::move(v), v.size() > sels_.size() ? v.size() - 1 : primary_);
+    // (computed before the call: the order the arguments are evaluated in is unspecified)
+    const size_t newPrimary = v.size() > sels_.size() ? v.size() - 1 : primary_;
+    setSelections(std::move(v), newPrimary);
 }
 
 // ---------------------------------------------------------------------------
