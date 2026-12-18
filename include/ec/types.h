@@ -43,8 +43,8 @@ struct Selection {
     Selection(size_t caret) : anchor(caret), head(caret) {}
     Selection(size_t a, size_t h) : anchor(a), head(h) {}
 
-    size_t start() const { return std::min(anchor, head); }
-    size_t end() const { return std::max(anchor, head); }
+    size_t start() const { return (std::min)(anchor, head); }   // (std::min): safe after <windows.h> without NOMINMAX
+    size_t end() const { return (std::max)(anchor, head); }
     bool empty() const { return anchor == head; }
     Range range() const { return {start(), end()}; }
     bool hasPreferredX() const { return !std::isnan(preferredX); }

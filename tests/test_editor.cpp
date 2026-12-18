@@ -290,3 +290,40 @@ TEST(editor_add_cursors_repeats_and_snaps_to_graphemes) {
     e.setSelection(0, 7);
     CHECK_EQ(e.primary().head, (size_t)1);
 }
+
+TEST(editor_regex_replace_sees_context) {
+    // lookahead, \b and ^ / $ around the match: the replacement is expanded against the whole text
+    Editor e;
+    e.setText("foobar foobaz");
+    SearchQuery q;
+    q.regex = true;
+    q.pattern = "(foo)(?=bar)";
+    CHECK_EQ(e.replaceAll(q, "<$1>"), (size_t)1);
+    CHECK_EQ(e.text(), std::string("<foo>bar foobaz"));
+    e.setText("ab ab");
+    q.pattern = "(ab)$";
+    CHECK_EQ(e.findAll(q).size(), (size_t)1);
+    CHECK_EQ(e.expandReplacement(q, e.findAll(q)[0], "[$1]"), std::string("[ab]"));
+    CHECK_EQ(e.replaceAll(q, "[$1]"), (size_t)1);
+    CHECK_EQ(e.text(), std::string("ab [ab]"));
+    q.regex = false;
+    CHECK_EQ(e.expandReplacement(q, Range{0, 2}, "$1"), std::string("$1"));
+}
+
+TEST(editor_bad_arguments_are_clamped) {
+    Editor e;
+    e.setText("ab\ncd");
+    e.setCursor(1);
+    e.insertTab(true, 0);   // width 0: treated as 1, no division by zero
+    CHECK_EQ(e.text(), std::string("a b\ncd"));
+    e.setCursor(0);
+    e.indentLines(-5);      // negative width: one space
+    CHECK_EQ(e.text(), std::string(" a b\ncd"));
+    e.unindentLines(0);
+    CHECK_EQ(e.text(), std::string("a b\ncd"));
+    e.setCursor(0);
+    e.addCursorsOnLines(2147483647);   // no overflow; stops at the last line
+    CHECK_EQ(e.selections().size(), (size_t)2);
+    e.addCursorsOnLines(-2147483647 - 1);
+    CHECK_EQ(e.selections().size(), (size_t)2);
+}

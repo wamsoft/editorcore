@@ -120,13 +120,17 @@ public:
     const Composition& composition() const { return comp_; }
 
     // ---- search -----------------------------------------------------------
-    /// Throws std::regex_error for invalid regex patterns.
+    // With q.regex, every search function below (and replaceAll / expandReplacement) throws
+    // std::regex_error for an invalid pattern. std::regex backtracks: patterns such as (a+)+$
+    // can take very long on large documents, so a host may want to bound what it searches.
     std::vector<Range> findAll(const SearchQuery& q) const;
     std::optional<Range> find(const SearchQuery& q, size_t from, Direction dir, bool wrap = true) const;
     /// Select the next match after the primary selection. Returns false if none.
     bool findNext(const SearchQuery& q, Direction dir = Direction::Forward);
     /// Replace all matches in one undo step. `replacement` may use $1.. when regex.
     size_t replaceAll(const SearchQuery& q, std::string_view replacement);
+    /// The text replaceAll would put at `match` (a range findAll returned): $1.. expanded when regex.
+    std::string expandReplacement(const SearchQuery& q, Range match, std::string_view replacement) const;
 
     // ---- notifications ----------------------------------------------------
     void addChangeListener(ChangeListener l) { changeListeners_.push_back(std::move(l)); }

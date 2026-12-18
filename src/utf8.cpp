@@ -25,6 +25,7 @@ uint32_t decode(std::string_view s, size_t pos, size_t& len) {
 }
 
 void append(std::string& out, uint32_t cp) {
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) cp = kReplacement;   // not a scalar value
     if (cp < 0x80) {
         out += (char)cp;
     } else if (cp < 0x800) {

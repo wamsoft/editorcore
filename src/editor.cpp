@@ -224,8 +224,11 @@ void Editor::addCursorsOnLines(int delta) {
     size_t col = 0;
     for (size_t o = doc_.lineStart(line); o < p.head; o = boundaries_->nextGrapheme(doc_, o)) ++col;
     auto v = sels_;
-    const int step = delta >= 0 ? 1 : -1;
-    for (int k = step; k != delta + step; k += step) {
+    // no more lines than the document has (also keeps delta + step from overflowing)
+    const long long lines = (long long)doc_.lineCount();
+    const long long d = std::clamp<long long>(delta, -lines, lines);
+    const long long step = d >= 0 ? 1 : -1;
+    for (long long k = step; k != d + step; k += step) {
         const long long target = (long long)line + k;
         if (target < 0 || target >= (long long)doc_.lineCount()) break;
         size_t o = doc_.lineStart((size_t)target);
@@ -498,6 +501,7 @@ void Editor::insertNewline(bool autoIndent) {
 }
 
 void Editor::insertTab(bool useSpaces, int width) {
+    width = std::clamp(width, 1, 64);
     endCompositionSilently();
     const bool multiLine = std::any_of(sels_.begin(), sels_.end(), [&](const Selection& s) {
         return doc_.lineOf(s.start()) != doc_.lineOf(s.end());
@@ -600,6 +604,7 @@ std::vector<size_t> Editor::selectedLines() const {
 }
 
 void Editor::indentLines(int width, bool useTabs) {
+    width = std::clamp(width, 1, 64);
     endCompositionSilently();
     const auto lines = selectedLines();
     const std::string pad = useTabs ? std::string("\t") : std::string((size_t)width, ' ');
@@ -614,6 +619,7 @@ void Editor::indentLines(int width, bool useTabs) {
 }
 
 void Editor::unindentLines(int width) {
+    width = std::clamp(width, 1, 64);
     endCompositionSilently();
     const auto lines = selectedLines();
     openBatch(Kind::Other);
@@ -937,6 +943,30 @@ bool Editor::findNext(const SearchQuery& q, Direction dir) {
     return true;
 }
 
+namespace {
+
+// $1.. of `replacement` expanded against the match at `r`, matched again in the whole text so that
+// lookahead, \b, ^ and $ see the same context the search saw (not just the matched bytes)
+std::string formatMatch(const std::string& text, const std::regex& re, Range r, std::string_view replacement) {
+    if (r.start > text.size()) return std::string(replacement);
+    auto flags = std::regex_constants::match_continuous;
+    if (r.start > 0) flags |= std::regex_constants::match_prev_avail;
+    std::smatch m;
+    if (std::regex_search(text.begin() + (ptrdiff_t)r.start, text.end(), m, re, flags) &&
+        (size_t)m.length(0) == r.length())
+        return m.format(std::string(replacement));
+    return std::string(replacement);
+}
+
+}  // namespace
+
+std::string Editor::expandReplacement(const SearchQuery& q, Range match, std::string_view replacement) const {
+    if (!q.regex) return std::string(replacement);
+    auto flags = std::regex::ECMAScript;
+    if (!q.caseSensitive) flags |= std::regex::icase;
+    return formatMatch(doc_.text(), std::regex(q.pattern, flags), match, replacement);
+}
+
 size_t Editor::replaceAll(const SearchQuery& q, std::string_view replacement) {
     endCompositionSilently();
     const auto matches = rawFind(q);
@@ -947,12 +977,7 @@ size_t Editor::replaceAll(const SearchQuery& q, std::string_view replacement) {
         auto flags = std::regex::ECMAScript;
         if (!q.caseSensitive) flags |= std::regex::icase;
         const std::regex re(q.pattern, flags);
-        for (size_t i = 0; i < matches.size(); ++i) {
-            std::smatch m;
-            auto b = text.begin() + (ptrdiff_t)matches[i].start;
-            auto e = text.begin() + (ptrdiff_t)matches[i].end;
-            if (std::regex_match(b, e, m, re)) repl[i] = m.format(std::string(replacement));
-        }
+        for (size_t i = 0; i < matches.size(); ++i) repl[i] = formatMatch(text, re, matches[i], replacement);
     }
     std::vector<std::pair<Range, std::string>> edits;
     edits.reserve(matches.size());

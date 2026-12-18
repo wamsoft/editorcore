@@ -109,6 +109,7 @@ WordClass wordClass(uint32_t cp) {
 namespace {
 
 constexpr size_t kBackWindow = 1024;  // bytes scanned back on the same line to find a safe start
+constexpr size_t kSafeSearch = 64 * 1024;  // further bytes searched back for a pair of ASCII characters
 
 /// Scan graphemes forward from a known boundary `start` up to `limit`.
 /// Calls onBoundary(pos) for every boundary in (start, limit].
@@ -140,7 +141,17 @@ size_t safeStartBefore(const Document& doc, size_t offset) {
     size_t line = doc.lineOf(offset);
     size_t ls = doc.lineStart(line);
     if (offset - ls <= kBackWindow) return ls;
-    return doc.clampToCodePoint(offset - kBackWindow);
+    // Rules such as regional-indicator pairs (GB12/13) and emoji ZWJ sequences (GB11) depend on what
+    // came before, so the scan must start on a real boundary. Between two ASCII characters there always
+    // is one (no ASCII character extends a cluster, and a line holds no CR LF), so look back for such a
+    // pair; failing that within kSafeSearch bytes, take the line start if it is near, else a code point.
+    const size_t from = offset - kBackWindow;
+    const size_t stop = from - ls > kSafeSearch ? from - kSafeSearch : ls;
+    for (size_t p = from; p > stop; --p) {
+        if ((unsigned char)doc.byteAt(p - 1) < 0x80 && (unsigned char)doc.byteAt(p) < 0x80) return p;
+    }
+    if (stop == ls) return ls;
+    return doc.clampToCodePoint(from);
 }
 
 // Returns {last boundary < offset, whether offset itself is a boundary}.

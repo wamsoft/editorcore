@@ -93,3 +93,34 @@ TEST(word_boundaries) {
     CHECK_EQ(ub.prevWord(d, 12), (size_t)9);
     CHECK_EQ(ub.prevWord(d, 9), (size_t)0);
 }
+
+TEST(grapheme_long_line_of_flags) {
+    // 300 flags (2400 bytes) after one ASCII letter: past the 1 KB window the scan must still pair
+    // regional indicators from the line start, so every step back is one whole flag (8 bytes)
+    std::string s = "a";
+    for (int i = 0; i < 300; ++i) s += "\xF0\x9F\x87\xAF\xF0\x9F\x87\xB5";   // JP flag
+    ec::Document d(s);
+    ec::UnicodeBoundaries ub;
+    size_t p = s.size();
+    bool whole = true;
+    for (int i = 0; i < 300; ++i) {
+        const size_t q = ub.prevGrapheme(d, p);
+        if (p - q != 8) whole = false;
+        p = q;
+    }
+    CHECK(whole);
+    CHECK_EQ(p, (size_t)1);
+    // and with ASCII text before the flags further back than the window
+    std::string t(3000, 'x');
+    for (int i = 0; i < 300; ++i) t += "\xF0\x9F\x87\xAF\xF0\x9F\x87\xB5";
+    ec::Document d2(t);
+    CHECK_EQ(ub.prevGrapheme(d2, t.size()), t.size() - 8);
+    CHECK_EQ(ub.nextGrapheme(d2, 3000 + 8 * 200), (size_t)(3000 + 8 * 201));
+}
+
+TEST(utf8_append_rejects_non_scalars) {
+    std::string out;
+    ec::utf8::append(out, 0xD800);
+    ec::utf8::append(out, 0x110000);
+    CHECK_EQ(out, std::string("\xEF\xBF\xBD\xEF\xBF\xBD"));
+}

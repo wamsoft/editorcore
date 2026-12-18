@@ -86,7 +86,7 @@ Line commands: `indentLines` (spaces, or one tab per level), `unindentLines`, `d
 | `include/ec/boundaries.h`, `src/boundaries.cpp` | UAX #29 grapheme segmenter, simple word classes |
 | `include/ec/editor.h`, `src/editor.cpp` | selections, commands, history, search, IME state |
 | `src/piece_table.h` | miu's `PieceTable` (MIT), copied into `ec::detail` (see `NOTICE.md`) |
-| `tests/` | 32 cases: Unicode conformance (766 official cases), behaviour, random editing against a reference model, exact undo/redo after every operation, performance smoke |
+| `tests/` | 37 cases: Unicode conformance (766 official cases), behaviour, random editing against a reference model, exact undo/redo after every operation, performance smoke |
 
 ## Performance (Release, 6.3 MB / 200,001 lines)
 
@@ -105,7 +105,10 @@ Bulk edits (more than 32 ranges) are folded into a single replacement of the cov
 - The buffer is a flat piece vector (miu's design). Random-position edits are O(pieces), which shows up after tens of thousands of scattered edits. Replacing it with a balanced piece tree would be invisible to the public API.
 - Word boundaries use a simple character-class model, not UAX #29 word rules or dictionary segmentation for CJK and Thai.
 - Visual (BiDi) caret movement, wrapping-aware Home/End and up/down belong to the host's layout. The core gives `moveHeads` and `preferredX` for these.
-- Regex search uses `std::regex`: it is slow on large documents and works on UTF-8 bytes (`.` matches a byte).
+- Regex search uses `std::regex`: it is slow on large documents, works on UTF-8 bytes (`.` matches a byte), and backtracks, so patterns like `(a+)+$` can run for a very long time. `^` and `$` match at the start and end of the document, not of each line. Case-insensitive search folds ASCII only.
+- Not thread-safe: a `Document` updates internal caches even in `const` reads, so one document (and its `Editor`) must be used from one thread at a time.
+- The whole document is kept in memory, and the line index costs 8 bytes per line; undo history is not bounded.
+- Grapheme boundaries in a line longer than 1 KB are found from the nearest earlier pair of ASCII characters (at most 64 KB back); past that a long run of regional indicators can pair differently.
 
 ## License
 
